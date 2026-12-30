@@ -1,30 +1,74 @@
 import OpenAI from 'openai';
+import { env } from '../../config/env.js';
 import Employee from '../employees/employee.model.js';
 import Attendance from '../attendance/attendance.model.js';
 import Leave from '../leave/leave.model.js';
 import Performance from '../premium/performance.model.js';
 
-// Initialize the NVIDIA Nemotron client
-const openai = new OpenAI({
-  apiKey: process.env.NVIDIA_API_KEY,
-  baseURL: process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1',
-});
+let cachedClient = null;
+let cachedKey = '';
+let cachedBaseURL = '';
 
-const MODEL = process.env.NVIDIA_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b';
+function getAIClient() {
+  const apiKey = env.ai.apiKey;
+  const baseURL = env.ai.baseURL;
+
+  if (!apiKey) {
+    const err = new Error('AI service is not configured. Please set NVIDIA_API_KEY in server environment variables.');
+    err.statusCode = 503;
+    err.code = 'AI_NOT_CONFIGURED';
+    throw err;
+  }
+
+  if (!cachedClient || cachedKey !== apiKey || cachedBaseURL !== baseURL) {
+    cachedClient = new OpenAI({
+      apiKey,
+      baseURL,
+      timeout: 60_000,
+    });
+    cachedKey = apiKey;
+    cachedBaseURL = baseURL;
+  }
+
+  return cachedClient;
+}
 
 async function callAI(systemPrompt, userPrompt) {
-  const completion = await openai.chat.completions.create({
-    model: MODEL,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt }
-    ],
-    temperature: 0.7,
-    top_p: 0.95,
-    max_tokens: 4096,
-    stream: false
-  });
-  return completion.choices[0]?.message?.content || '';
+  const openai = getAIClient();
+  const model = env.ai.model;
+
+  let completion;
+  try {
+    completion = await openai.chat.completions.create({
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ],
+      temperature: 0.7,
+      top_p: 0.95,
+      max_tokens: 4096,
+      stream: false
+    });
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) {
+      const authErr = new Error('NVIDIA AI authorization failed. Please verify NVIDIA_API_KEY has Public API Endpoints access.');
+      authErr.statusCode = 502;
+      authErr.code = 'AI_AUTH_FAILED';
+      throw authErr;
+    }
+    throw err;
+  }
+
+  const content = completion.choices[0]?.message?.content?.trim();
+  if (!content) {
+    const emptyErr = new Error('AI model returned an empty response. Please try again.');
+    emptyErr.statusCode = 502;
+    emptyErr.code = 'AI_EMPTY_RESPONSE';
+    throw emptyErr;
+  }
+
+  return content;
 }
 
 export async function smartSearch(tenantId, query) {
@@ -199,7 +243,9 @@ export async function attritionPrediction(tenantId) {
     const absentDays = attendance.filter(a => a.status === 'Absent').length;
     const totalOT = attendance.reduce((s, a) => s + (a.overtimeHours || 0), 0);
     const totalLeave = leaves.reduce((s, l) => s + l.totalDays, 0);
-    const tenure = Math.round((Date.now() - new Date(emp.dateOfJoining).getTime()) / (1000 * 60 * 60 * 24 * 365) * 10) / 10;
+    const tenure = emp.dateOfJoining
+      ? Math.round((Date.now() - new Date(emp.dateOfJoining).getTime()) / (1000 * 60 * 60 * 24 * 365) * 10) / 10
+      : 'N/A';
 
     riskProfiles.push(
       `${emp.firstName} ${emp.lastName} (${emp.employeeId}) | Dept: ${emp.department} | Designation: ${emp.designation} | Tenure: ${tenure}yr | Salary: ₹${emp.salary || 0} | Late(90d): ${lateDays} | Absent(90d): ${absentDays} | OT Hours(90d): ${totalOT} | Leaves(90d): ${totalLeave}`

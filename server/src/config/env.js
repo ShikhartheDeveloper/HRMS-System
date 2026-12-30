@@ -27,6 +27,9 @@ const envVarsSchema = Joi.object({
   BREVO_API_KEY: Joi.string().allow('').default(''),
   BREVO_FROM_EMAIL: Joi.string().email({ tlds: { allow: false } }).allow('').default(''),
   BREVO_FROM_NAME: Joi.string().allow('').default(''),
+  NVIDIA_API_KEY: Joi.string().allow('').default(''),
+  NVIDIA_BASE_URL: Joi.string().uri().allow('').default('https://integrate.api.nvidia.com/v1'),
+  NVIDIA_MODEL: Joi.string().allow('').default('nvidia/nemotron-3.5-lightning-30b-a3b'),
   AWS_ACCESS_KEY_ID: Joi.string().allow('').default(''),
   AWS_SECRET_ACCESS_KEY: Joi.string().allow('').default(''),
   AWS_REGION: Joi.string().default('ap-south-1'),
@@ -79,6 +82,11 @@ export const env = {
     fromName: envVars.FROM_NAME || envVars.BREVO_FROM_NAME || 'HRMS System',
     from: envVars.FROM_EMAIL || envVars.SMTP_USER || envVars.EMAIL_USER || 'no-reply@hrms.local',
     replyTo: envVars.REPLY_TO_EMAIL || ''
+  },
+  ai: {
+    apiKey: envVars.NVIDIA_API_KEY || '',
+    baseURL: envVars.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1',
+    model: envVars.NVIDIA_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b'
   },
   aws: {
     accessKeyId: envVars.AWS_ACCESS_KEY_ID,
