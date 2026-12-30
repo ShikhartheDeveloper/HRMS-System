@@ -113,8 +113,8 @@ const NeonInput = ({ icon: Icon, suffix, ...props }) => {
     display: 'flex',
     alignItems: 'center',
     height: '3rem',
-    paddingLeft: Icon ? '2rem' : '1.5rem',
-    paddingRight: suffix ? '5.5rem' : '1.5rem',
+    paddingLeft: '1rem',
+    paddingRight: '1rem',
     borderRadius: '1.25rem',
     background: 'rgba(8, 12, 22, 0.98)',
     border: '1px solid rgba(255,255,255,0.08)',
@@ -136,12 +136,12 @@ const NeonInput = ({ icon: Icon, suffix, ...props }) => {
         className="relative w-full"
         style={{ ...(baseStyle), ...(focused ? focusStyle : {}) }}
       >
-        {Icon && <Icon className="absolute left-4 h-4 w-4 text-white/30" style={{ top: '50%', transform: 'translateY(-50%)' }} />}
+        {Icon && <Icon className="h-4 w-4 text-white/30 shrink-0 mr-2.5" />}
         <input
           {...props}
           onFocus={(e) => { setFocused(true); props.onFocus && props.onFocus(e); }}
           onBlur={(e) => { setFocused(false); props.onBlur && props.onBlur(e); }}
-          className={`w-full h-full text-xs text-[#E8F4F8] font-medium bg-transparent placeholder:text-white/30 caret-[#00F5D4] focus:outline-none` + (Icon ? ' pl-6' : ' pl-1') + (suffix ? ' pr-16' : '')}
+          className="flex-1 min-w-0 h-full text-xs text-[#E8F4F8] font-medium bg-transparent placeholder:text-white/30 caret-[#00F5D4] focus:outline-none"
           style={{
             WebkitFontSmoothing: 'antialiased',
             backgroundColor: 'transparent',
@@ -155,9 +155,9 @@ const NeonInput = ({ icon: Icon, suffix, ...props }) => {
           }}
         />
         {suffix && (
-          <span 
-            className="absolute right-4 text-[9px] font-extrabold tracking-wider pointer-events-none select-none"
-            style={{ top: '50%', transform: 'translateY(-50%)', color: 'rgba(0,245,212,0.45)' }}
+          <span
+            className="shrink-0 ml-2 text-[9px] font-extrabold tracking-wider pointer-events-none select-none whitespace-nowrap"
+            style={{ color: 'rgba(0,245,212,0.45)' }}
           >
             {suffix}
           </span>
