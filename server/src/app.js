@@ -20,6 +20,9 @@ import path from 'path';
 
 const app = express();
 
+// Trust first reverse proxy hop (Render / load balancers) so req.ip and rate limiting use the real client IP
+app.set('trust proxy', 1);
+
 // Serve static export files
 app.use('/exports', express.static(path.join(process.cwd(), 'public', 'exports')));
 app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')));
