@@ -19,12 +19,14 @@ const envVarsSchema = Joi.object({
   SMTP_PASS: Joi.string().description('SMTP server password'),
   EMAIL_USER: Joi.string().description('Fallback SMTP username (Render compat)'),
   EMAIL_PASS: Joi.string().description('Fallback SMTP password (Render compat)'),
-  FROM_EMAIL: Joi.string().email({ tlds: { allow: false } }).default('no-reply@hrms.local'),
+  FROM_NAME: Joi.string().allow('').default('HRMS System'),
+  FROM_EMAIL: Joi.string().email({ tlds: { allow: false } }).allow('').default(''),
+  REPLY_TO_EMAIL: Joi.string().email({ tlds: { allow: false } }).allow('').default(''),
   RESEND_API_KEY: Joi.string().allow('').default(''),
-  RESEND_FROM_EMAIL: Joi.string().allow('').default('HRMS System <onboarding@resend.dev>'),
+  RESEND_FROM_EMAIL: Joi.string().allow('').default(''),
   BREVO_API_KEY: Joi.string().allow('').default(''),
-  BREVO_FROM_EMAIL: Joi.string().allow('').default(''),
-  BREVO_FROM_NAME: Joi.string().allow('').default('HRMS System'),
+  BREVO_FROM_EMAIL: Joi.string().email({ tlds: { allow: false } }).allow('').default(''),
+  BREVO_FROM_NAME: Joi.string().allow('').default(''),
   AWS_ACCESS_KEY_ID: Joi.string().allow('').default(''),
   AWS_SECRET_ACCESS_KEY: Joi.string().allow('').default(''),
   AWS_REGION: Joi.string().default('ap-south-1'),
@@ -60,11 +62,11 @@ export const env = {
   },
   email: {
     resendApiKey: envVars.RESEND_API_KEY || '',
-    resendFrom: envVars.RESEND_FROM_EMAIL || 'HRMS System <onboarding@resend.dev>',
+    resendFrom: envVars.RESEND_FROM_EMAIL || `${envVars.FROM_NAME || 'HRMS System'} <onboarding@resend.dev>`,
     brevo: {
       apiKey: envVars.BREVO_API_KEY || '',
       fromEmail: envVars.BREVO_FROM_EMAIL || '',
-      fromName: envVars.BREVO_FROM_NAME || 'HRMS System'
+      fromName: envVars.BREVO_FROM_NAME || envVars.FROM_NAME || 'HRMS System'
     },
     smtp: {
       host: envVars.SMTP_HOST || 'smtp.gmail.com',
@@ -74,7 +76,9 @@ export const env = {
         pass: envVars.SMTP_PASS || envVars.EMAIL_PASS
       }
     },
-    from: envVars.FROM_EMAIL || envVars.SMTP_USER || envVars.EMAIL_USER || 'no-reply@hrms.local'
+    fromName: envVars.FROM_NAME || envVars.BREVO_FROM_NAME || 'HRMS System',
+    from: envVars.FROM_EMAIL || envVars.SMTP_USER || envVars.EMAIL_USER || 'no-reply@hrms.local',
+    replyTo: envVars.REPLY_TO_EMAIL || ''
   },
   aws: {
     accessKeyId: envVars.AWS_ACCESS_KEY_ID,

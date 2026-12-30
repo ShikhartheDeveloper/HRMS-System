@@ -12,9 +12,6 @@ const openai = new OpenAI({
 
 const MODEL = process.env.NVIDIA_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b';
 
-// ─────────────────────────────────────────────────
-// Helper: call the AI model (non-streaming)
-// ─────────────────────────────────────────────────
 async function callAI(systemPrompt, userPrompt) {
   const completion = await openai.chat.completions.create({
     model: MODEL,
@@ -30,9 +27,6 @@ async function callAI(systemPrompt, userPrompt) {
   return completion.choices[0]?.message?.content || '';
 }
 
-// ─────────────────────────────────────────────────
-// 1. Smart Employee Search (NL directory query)
-// ─────────────────────────────────────────────────
 export async function smartSearch(tenantId, query) {
   // Pull all employees for this tenant
   const employees = await Employee.find({ tenantId, status: 'Active' })
@@ -55,9 +49,7 @@ Keep response concise but informative.`;
   return { query, response, confidence: extractConfidence(response), advisory: true };
 }
 
-// ─────────────────────────────────────────────────
-// 2. AI Employee Summary
-// ─────────────────────────────────────────────────
+
 export async function employeeSummary(tenantId, employeeId) {
   const employee = await Employee.findOne({ tenantId, _id: employeeId }).lean();
   if (!employee) throw new Error('Employee not found');
@@ -134,9 +126,7 @@ All outputs are ADVISORY only and require human approval.`;
   };
 }
 
-// ─────────────────────────────────────────────────
-// 3. Workforce Planning & Skill-Gap Analysis
-// ─────────────────────────────────────────────────
+
 export async function workforcePlanning(tenantId) {
   const employees = await Employee.find({ tenantId, status: 'Active' })
     .select('firstName lastName department designation salary dateOfJoining role')

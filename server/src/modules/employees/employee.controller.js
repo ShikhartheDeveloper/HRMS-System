@@ -216,6 +216,7 @@ export const sendEmployeeEmail = async (req, res, next) => {
     const emailSent = await sendEmail({
       to: employee.email,
       subject: subject,
+      replyTo: req.user?.email,
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 25px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff; box-shadow: 0 4px 6px rgba(0,0,0,0.02);">
           <div style="text-align: center; border-bottom: 2px solid #4f46e5; padding-bottom: 20px;">

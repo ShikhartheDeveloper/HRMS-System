@@ -13,8 +13,14 @@ console.log(`   Resend API key: ${env.email.resendApiKey ? '✅ configured (' + 
 console.log(`   Resend FROM: ${env.email.resendFrom}`);
 console.log(`   SMTP host: ${env.email.smtp.host || '(not set)'}`);
 console.log(`   SMTP user: ${env.email.smtp.auth.user ? '✅ ' + env.email.smtp.auth.user : '❌ NOT configured'}`);
-console.log(`   SMTP FROM: ${env.email.from}`);
+console.log(`   SMTP FROM: ${env.email.fromName} <${env.email.from}>`);
+console.log(`   Reply-To: ${env.email.replyTo || '(not set)'}`);
 console.log(`   Environment: ${env.env}`);
+
+const formatFromHeader = (name, email) => {
+  const safeName = (name || '').replace(/["\\\r\n]/g, '').trim();
+  return safeName ? `"${safeName}" <${email}>` : email;
+};
 
 /**
  * Initialize and verify the mail transporter.
@@ -55,7 +61,7 @@ const getTransporter = async () => {
     } catch (verifyErr) {
       console.error('❌ SMTP verification failed:', verifyErr.message);
       console.error('   → This is EXPECTED on Render free tier (outbound SMTP ports 25/465/587 are blocked)');
-      console.error('   → Emails will be sent via Resend HTTP API instead');
+      console.error('   → Emails will be sent via Brevo/Resend HTTP API instead');
       // Don't cache a broken transporter — fall through to console fallback
       try { t.close?.(); } catch (_) {}
     }
@@ -86,21 +92,38 @@ const getTransporter = async () => {
  * Send email via Brevo HTTP API.
  * Returns the result object on success, or null on failure.
  */
-const sendViaBrevo = async ({ to, subject, text, html }) => {
+const sendViaBrevo = async ({ to, subject, text, html, fromName, replyTo }) => {
   const apiKey = env.email.brevo.apiKey;
   if (!apiKey) return null;
 
   const fromEmail = env.email.brevo.fromEmail;
-  const fromName = env.email.brevo.fromName;
-  
+  if (!fromEmail) {
+    console.error('❌ Brevo skipped: BREVO_FROM_EMAIL is not configured');
+    return null;
+  }
+
+  const effectiveFromName = fromName || env.email.brevo.fromName;
+  const effectiveReplyTo = replyTo || env.email.replyTo;
+
   // Brevo API expects standard 'to' array of { email, name }
   const recipients = Array.isArray(to) 
     ? to.map(email => ({ email })) 
     : [{ email: to }];
 
-  console.log(`📤 Attempting Brevo API → to: ${JSON.stringify(recipients)}, from: ${fromName} <${fromEmail}>`);
+  console.log(`📤 Attempting Brevo API → to: ${JSON.stringify(recipients)}, from: ${effectiveFromName} <${fromEmail}>${effectiveReplyTo ? `, replyTo: ${effectiveReplyTo}` : ''}`);
 
   try {
+    const payload = {
+      sender: { name: effectiveFromName, email: fromEmail },
+      to: recipients,
+      subject,
+      textContent: text,
+      htmlContent: html
+    };
+    if (effectiveReplyTo) {
+      payload.replyTo = { email: effectiveReplyTo };
+    }
+
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
@@ -108,13 +131,8 @@ const sendViaBrevo = async ({ to, subject, text, html }) => {
         'api-key': apiKey,
         'accept': 'application/json'
       },
-      body: JSON.stringify({
-        sender: { name: fromName, email: fromEmail },
-        to: recipients,
-        subject,
-        textContent: text,
-        htmlContent: html
-      })
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000)
     });
 
     const responseBody = await response.text();
@@ -137,30 +155,39 @@ const sendViaBrevo = async ({ to, subject, text, html }) => {
  * Send email via Resend HTTP API.
  * Returns the result object on success, or null on failure.
  */
-const sendViaResend = async ({ to, subject, text, html }) => {
+const sendViaResend = async ({ to, subject, text, html, fromName, replyTo }) => {
   const apiKey = env.email.resendApiKey;
   if (!apiKey) return null;
 
   // Use the Resend-specific from address (defaults to onboarding@resend.dev)
-  const fromAddress = env.email.resendFrom;
+  const rawFrom = env.email.resendFrom;
+  const emailMatch = rawFrom.match(/<([^>]+)>/);
+  const fromAddress = fromName && emailMatch ? formatFromHeader(fromName, emailMatch[1]) : rawFrom;
+  const effectiveReplyTo = replyTo || env.email.replyTo;
   const recipients = Array.isArray(to) ? to : [to];
 
-  console.log(`📤 Attempting Resend API → to: ${recipients.join(', ')}, from: ${fromAddress}`);
+  console.log(`📤 Attempting Resend API → to: ${recipients.join(', ')}, from: ${fromAddress}${effectiveReplyTo ? `, replyTo: ${effectiveReplyTo}` : ''}`);
 
   try {
+    const payload = {
+      from: fromAddress,
+      to: recipients,
+      subject,
+      text,
+      html
+    };
+    if (effectiveReplyTo) {
+      payload.reply_to = effectiveReplyTo;
+    }
+
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`
       },
-      body: JSON.stringify({
-        from: fromAddress,
-        to: recipients,
-        subject,
-        text,
-        html
-      })
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000)
     });
 
     const responseBody = await response.text();
@@ -200,31 +227,38 @@ const sendViaResend = async ({ to, subject, text, html }) => {
  *   3. Fall back to SMTP transporter (works locally, blocked on Render free tier)
  *
  * @param {Object} options
- * @param {string} options.to      - Recipient email
- * @param {string} options.subject - Email subject
- * @param {string} [options.text]  - Plain text content
- * @param {string} [options.html]  - HTML template
+ * @param {string} options.to        - Recipient email
+ * @param {string} options.subject   - Email subject
+ * @param {string} [options.text]    - Plain text content
+ * @param {string} [options.html]    - HTML template
+ * @param {string} [options.fromName] - Optional display name override (keeps verified sender email)
+ * @param {string} [options.replyTo] - Optional Reply-To email override
  * @returns {Promise<Object|null>} info object with messageId, or null on failure
  */
-export const sendEmail = async ({ to, subject, text, html }) => {
+export const sendEmail = async ({ to, subject, text, html, fromName, replyTo }) => {
   // ── 1. Try Brevo HTTP API first (bypasses Render SMTP port block and domain restrictions) ──
-  const brevoResult = await sendViaBrevo({ to, subject, text, html });
+  const brevoResult = await sendViaBrevo({ to, subject, text, html, fromName, replyTo });
   if (brevoResult) return brevoResult;
 
   // ── 2. Try Resend HTTP API next ──
-  const resendResult = await sendViaResend({ to, subject, text, html });
+  const resendResult = await sendViaResend({ to, subject, text, html, fromName, replyTo });
   if (resendResult) return resendResult;
 
   // ── 3. SMTP fallback ──
   try {
     const mailTransporter = await getTransporter();
-    const info = await mailTransporter.sendMail({
-      from: env.email.from,
+    const effectiveReplyTo = replyTo || env.email.replyTo;
+    const mailOptions = {
+      from: formatFromHeader(fromName || env.email.fromName, env.email.from),
       to,
       subject,
       text,
       html
-    });
+    };
+    if (effectiveReplyTo) {
+      mailOptions.replyTo = effectiveReplyTo;
+    }
+    const info = await mailTransporter.sendMail(mailOptions);
     console.log(`📧 Email sent via SMTP to ${to} — messageId: ${info.messageId}`);
     return info;
   } catch (error) {
